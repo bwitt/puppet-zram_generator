@@ -22,20 +22,26 @@ describe 'zram_generator', unless: fact('os.family') == 'RedHat' && fact('os.rel
     end
   end
 
+  # Debian and EL9 packages define zram0 in /usr/lib/systemd/zram-generator.conf
   context 'with a zram device' do
-    # containers can't create zram devices, so starting dev-zram0.swap fails
-    it 'applies with errors' do
-      apply_manifest(<<~PUPPET, expect_failures: true)
-        zram_generator::zram { 'zram0':
-          zram_size => 'ram / 2',
-        }
-      PUPPET
+    it_behaves_like 'an idempotent resource' do
+      let(:manifest) do
+        <<~PUPPET
+          zram_generator::zram { 'zram1':
+            zram_size => 'ram / 2',
+          }
+        PUPPET
+      end
     end
 
-    describe file('/usr/lib/systemd/zram-generator.conf.d/zram0.conf') do
+    describe command('swapon --show=NAME --noheadings') do
+      its(:stdout) { is_expected.to match %r{^/dev/zram1$} }
+    end
+
+    describe file('/usr/lib/systemd/zram-generator.conf.d/zram1.conf') do
       it { is_expected.to be_file }
       it { is_expected.to be_mode 644 }
-      its(:content) { is_expected.to match %r{^\[zram0\]$} }
+      its(:content) { is_expected.to match %r{^\[zram1\]$} }
       its(:content) { is_expected.to match %r{^zram-size\s+= ram / 2$} }
       its(:content) { is_expected.to match %r{^swap-priority\s+= 100$} }
     end
@@ -45,14 +51,14 @@ describe 'zram_generator', unless: fact('os.family') == 'RedHat' && fact('os.rel
     it_behaves_like 'an idempotent resource' do
       let(:manifest) do
         <<~PUPPET
-          zram_generator::zram { 'zram0':
+          zram_generator::zram { 'zram1':
             ensure => absent,
           }
         PUPPET
       end
     end
 
-    describe file('/usr/lib/systemd/zram-generator.conf.d/zram0.conf') do
+    describe file('/usr/lib/systemd/zram-generator.conf.d/zram1.conf') do
       it { is_expected.not_to exist }
     end
   end
